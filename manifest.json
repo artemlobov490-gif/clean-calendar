@@ -1,0 +1,9 @@
+{
+  "id": "clean-calendar",
+  "name": "Clean Calendar",
+  "version": "1.0.0",
+  "minAppVersion": "1.0.0",
+  "description": "Минималистичный календарь без цифр в названиях заметок.",
+  "author": "Custom",
+  "isDesktopOnly": false
+}
