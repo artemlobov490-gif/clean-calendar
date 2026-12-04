@@ -139,6 +139,7 @@ class ReminderModal extends Modal {
 
     const submit = box.createEl("button", { cls: "cc-submit mod-cta", text: "Поставить напоминание" });
     submit.onclick = async () => {
+      if (submit.disabled) return;
       let pushTitle = "Напоминание";
       let pushBody = this.text.trim();
       if (this.sourceMode === "note") {
@@ -146,11 +147,13 @@ class ReminderModal extends Modal {
         pushTitle = this.selectedFile.basename;
         pushBody = await this.getCleanExcerpt(this.selectedFile);
       } else if (!pushBody) { new Notice("Введи текст"); return; }
+      submit.disabled = true;
+      submit.setText("Сохраняю...");
+      this.close();
       await this.plugin.scheduleReminder({
         id: String(Date.now()), title: pushTitle, body: pushBody,
         date: this.date, time: `${this.hour}:${this.minute}`, repeats: this.repeats, interval: this.interval
       });
-      this.close();
     };
   }
 }
@@ -363,7 +366,8 @@ class CleanCalendarView extends ItemView {
       const dayRems = reminders.filter((r) => r.date === cellIso);
       if (dayNotes.length > 0 || dayRems.length > 0) {
         const dots = cell.createDiv({ cls: "cc-dots" });
-        for (let d = 0; d < Math.min(dayNotes.length + dayRems.length, 3); d++) dots.createDiv({ cls: "cc-dot" });
+        for (let d = 0; d < Math.min(dayNotes.length, 2); d++) dots.createDiv({ cls: "cc-dot" });
+        if (dayRems.length > 0) dots.createDiv({ cls: "cc-dot cc-dot-rem" });
       }
       cell.onclick = async () => {
         this.selectedIso = cellIso;
@@ -384,6 +388,14 @@ class CleanCalendarView extends ItemView {
     const list = panel.createDiv({ cls: "cc-list" });
     reminders.filter((r) => r.date === this.selectedIso).forEach((r) => {
       const item = list.createDiv({ cls: "cc-item cc-item-rem" });
+      const repText = r.repeats > 0 ? ` (+${r.repeats}×${r.interval}м)` : "";
+      const label = r.title !== "Напоминание" ? r.title : r.body;
+      const left = item.createDiv({ style: "display:flex; align-items:center; gap:6px; overflow:hidden; flex:1;" });
+      left.createSpan({ cls: "cc-rem-badge", text: `🔔 ${r.time}${repText}` });
+      const txt = left.createSpan({ text: label, style: "overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" });
+      const del = item.createSpan({ cls: "cc-del-btn", text: "✕" });
+      del.onclick = () => this.plugin.deleteReminder(r.id);
+    });
       const repText = r.repeats > 0 ? ` (+${r.repeats}×${r.interval}м)` : "";
       const label = r.title !== "Напоминание" ? r.title : r.body;
       item.createSpan({ text: `⏰ ${r.time}${repText} — ${label}` });

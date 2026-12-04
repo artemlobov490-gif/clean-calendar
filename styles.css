@@ -67,3 +67,8 @@
   .cc-time-box { grid-template-columns: 1fr auto 1fr; }
 }
 .is-mobile .cc-grid-2 { grid-template-columns: 1fr; gap: 8px; }
+
+/* Отображение запланированных пушей в календаре */
+.cc-dot-rem { background: #ff9f0a; }
+.cc-day.is-selected .cc-dot-rem { background: #ffd60a; }
+.cc-rem-badge { font-size: 0.75em; font-weight: 600; color: var(--interactive-accent); background: color-mix(in srgb, var(--interactive-accent) 14%, transparent); padding: 2px 7px; border-radius: 6px; white-space: nowrap; }
