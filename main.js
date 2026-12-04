@@ -220,7 +220,7 @@ class CleanCalendarPlugin extends Plugin {
 
   async activateView() {
     const { workspace } = this.app;
-    let leaf = workspace.getLeavesOfType(VIEW_TYPE)[0];
+    let leaf = workspace.getLeavesOfType(VIEW_TYPE).at(0);
     if (!leaf) { leaf = workspace.getRightLeaf(false); await leaf.setViewState({ type: VIEW_TYPE, active: true }); }
     workspace.revealLeaf(leaf);
   }
@@ -260,7 +260,7 @@ class CleanCalendarView extends ItemView {
   }
 
   async render() {
-    const container = this.containerEl.children[1];
+    const container = this.containerEl.children.item(1);
     container.empty();
     const wrap = container.createDiv({ cls: "cc-wrap" });
     const notesMap = this.getNotesByDate();
