@@ -205,7 +205,7 @@ class CleanCalendarPlugin extends Plugin {
       if (diffSec < -30) { new Notice("Выбрано прошедшее время"); continue; }
       const delaySec = Math.max(10, diffSec);
       const badge = totalCalls > 1 ? ` (${i + 1}/${totalCalls})` : "";
-      const msgText = rem.title !== "Напоминание" ? rem.title + "\n" + rem.body : rem.body;
+      const msgText = rem.title !== "Напоминание" ? rem.title + String.fromCharCode(10) + rem.body : rem.body;
       try {
         await requestUrl({
           url: baseUrl, method: "POST", contentType: "text/plain; charset=utf-8",
