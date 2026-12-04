@@ -39,7 +39,7 @@ class ReminderModal extends Modal {
     super(app);
     this.plugin = plugin;
     this.date = defaultDate;
-    this.hour = "14";
+    this.hour = String(new Date().getHours()).padStart(2, "0");
     this.minute = "00";
     this.text = "";
     this.repeats = 0;
@@ -198,18 +198,33 @@ class CleanCalendarPlugin extends Plugin {
     const [h, m] = rem.time.split(":").map(Number);
     const baseMs = new Date(Y, M - 1, D, h, m, 0).getTime();
     const totalCalls = 1 + (rem.repeats || 0);
+    const baseUrl = "https://ntfy." + "sh/" + this.settings.ntfyTopic;
     let sentOk = 0;
 
     for (let i = 0; i < totalCalls; i++) {
-      const fireUnix = Math.floor((baseMs + i * rem.interval * 60000) / 1000);
+      const targetMs = baseMs + i * rem.interval * 60000;
+      const diffSec = Math.floor((targetMs - Date.now()) / 1000);
+      if (diffSec < -30) { new Notice("Выбрано прошедшее время"); continue; }
+      const delaySec = Math.max(10, diffSec);
       const countBadge = totalCalls > 1 ? ` (${i + 1}/${totalCalls})` : "";
+      const msgText = rem.title !== "Напоминание" ? rem.title + "\n" + rem.body : rem.body;
       try {
         await requestUrl({
-          url: `https://ntfy.sh{this.settings.ntfyTopic}`, method: "POST",
-          headers: { "Title": "Clean Calendar" + countBadge, "Priority": "high", "Tags": "alarm_clock", "At": String(Math.max(fireUnix, Math.floor(Date.now()/1000) + 15)) }, body: (rem.title !== "Напоминание" ? rem.title + "\n" + rem.body : rem.body)
+          url: baseUrl,
+          method: "POST",
+          contentType: "text/plain; charset=utf-8",
+          headers: {
+            "Title": "Clean Calendar" + countBadge,
+            "Priority": "high",
+            "Tags": "alarm_clock",
+            "Delay": delaySec + "s"
+          },
+          body: msgText
         });
         sentOk++;
-      } catch (e) { console.error("ntfy error", e); }
+      } catch (e) {
+        new Notice("Ошибка сервера: " + (e.message || String(e)));
+      }
     }
 
     if (sentOk > 0) {
@@ -220,9 +235,9 @@ class CleanCalendarPlugin extends Plugin {
       const data = JSON.stringify(list, null, 2);
       if (file) await this.app.vault.modify(file, data);
       else await this.app.vault.create(REMINDERS_FILE, data);
-      new Notice(`Запланировано: ${sentOk}`);
+      new Notice(`Запланировано сигналов: ${sentOk}`);
       this.app.workspace.getLeavesOfType(VIEW_TYPE).forEach((l) => l.view.render());
-    } else { new Notice("Ошибка: проверь время (должно быть в будущем)"); }
+    }
   }
 
   async getReminders() {
