@@ -13,30 +13,29 @@
 .cc-day.is-selected { background: var(--interactive-accent); color: var(--text-on-accent); font-weight: 600; }
 .cc-dots { display: flex; gap: 2px; height: 5px; margin-top: 2px; }
 .cc-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--interactive-accent); }
+.cc-dot-rem { background: #ff9f0a; }
 .cc-day.is-selected .cc-dot { background: var(--text-on-accent); }
+.cc-day.is-selected .cc-dot-rem { background: #ffd60a; }
 .cc-panel { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--background-modifier-border); }
 .cc-panel-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 6px; flex-wrap: wrap; }
 .cc-panel-date { font-size: 0.88em; color: var(--text-muted); font-weight: 500; }
 .cc-panel-btns { display: flex; gap: 6px; }
 .cc-add-btn { background: var(--interactive-accent); color: var(--text-on-accent); border: none; border-radius: 8px; padding: 5px 11px; font-size: 0.84em; cursor: pointer; font-weight: 500; }
 .cc-rem-btn { background: var(--background-secondary); color: var(--text-normal); border: 1px solid var(--background-modifier-border); border-radius: 8px; padding: 5px 10px; font-size: 0.84em; cursor: pointer; }
-.cc-rem-btn:hover { background: var(--background-modifier-hover); border-color: var(--interactive-accent); }
 .cc-list { display: flex; flex-direction: column; gap: 6px; }
 .cc-item { padding: 8px 10px; border-radius: 8px; background: var(--background-secondary); color: var(--text-normal); font-size: 0.92em; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.cc-item:hover { background: var(--background-modifier-hover); }
-.cc-item-rem { border-left: 3px solid var(--interactive-accent); cursor: default; }
+.cc-item-rem { border-left: 3px solid #ff9f0a; cursor: default; }
+.cc-rem-badge { font-size: 0.78em; font-weight: 600; color: var(--interactive-accent); background: color-mix(in srgb, var(--interactive-accent) 14%, transparent); padding: 2px 7px; border-radius: 6px; white-space: nowrap; }
 .cc-del-btn { opacity: 0.6; padding: 2px 6px; border-radius: 6px; cursor: pointer; }
-.cc-del-btn:hover { opacity: 1; color: var(--text-error); background: var(--background-modifier-border); }
+.cc-del-btn:hover { opacity: 1; color: var(--text-error); }
 .cc-tree { display: flex; flex-direction: column; gap: 4px; }
 .cc-node-row { display: flex; align-items: center; justify-content: space-between; padding: 5px 8px; border-radius: 7px; cursor: pointer; font-size: 0.92em; color: var(--text-normal); }
-.cc-node-row:hover { background: var(--background-modifier-hover); }
 .cc-node-left { display: flex; align-items: center; gap: 6px; }
 .cc-bullet { width: 6px; height: 6px; border-radius: 50%; background: var(--interactive-accent); flex-shrink: 0; }
 .cc-badge { font-size: 0.78em; color: var(--text-muted); background: var(--background-secondary); padding: 1px 6px; border-radius: 10px; }
 .cc-branch { margin-left: 11px; padding-left: 12px; border-left: 1.5px solid var(--background-modifier-border); display: flex; flex-direction: column; gap: 2px; }
 .cc-leaf { position: relative; display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 7px; cursor: pointer; font-size: 0.9em; color: var(--text-normal); }
 .cc-leaf::before { content: ""; position: absolute; left: -12px; top: 50%; width: 10px; height: 10px; border-bottom: 1.5px solid var(--background-modifier-border); border-left: 1.5px solid var(--background-modifier-border); border-bottom-left-radius: 5px; transform: translateY(-100%); }
-.cc-leaf:hover { background: var(--background-modifier-hover); }
 .cc-leaf-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--text-muted); flex-shrink: 0; }
 .cc-drop-wrap { position: relative; display: inline-block; min-width: 0; flex-shrink: 1; }
 .cc-drop-btn { background: var(--background-secondary); border: 1px solid var(--background-modifier-border); border-radius: 8px; color: var(--text-normal); padding: 4px 10px; font-size: 0.85em; cursor: pointer; display: flex; align-items: center; gap: 5px; max-width: 145px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.2; }
@@ -51,24 +50,11 @@
 .cc-seg-btn.is-active { background: var(--interactive-accent); color: var(--text-on-accent); }
 .cc-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
 .cc-label { font-size: 0.82em; font-weight: 600; color: var(--text-muted); }
-.cc-input, .cc-select, .cc-time-sel { width: 100%; height: 40px; padding: 0 12px; border-radius: 11px; border: 1px solid var(--background-modifier-border); background: var(--background-secondary); color: var(--text-normal); font-size: 0.95em; font-weight: 500; box-sizing: border-box; }
+.cc-input, .cc-select, .cc-time-sel { width: 100%; height: 40px; padding: 0 12px; border-radius: 11px; border: 1px solid var(--background-modifier-border); background: var(--background-secondary); color: var(--text-normal); font-size: 0.95em; font-weight: 500; box-sizing: border-box; min-width: 0; }
 .cc-time-box { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px; }
 .cc-time-sep { font-weight: 700; color: var(--text-muted); }
-.cc-time-sel { padding: 0 6px; text-align: center; font-weight: 600; }
+.cc-time-sel { appearance: none; -webkit-appearance: none; padding: 0 4px; text-align: center; text-align-last: center; font-weight: 600; }
 .cc-preview { padding: 10px 12px; border-radius: 10px; background: var(--background-secondary); border: 1px dashed var(--background-modifier-border); font-size: 0.84em; color: var(--text-muted); max-height: 76px; overflow: hidden; margin-bottom: 12px; }
 .cc-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.is-mobile .cc-grid-2 { grid-template-columns: 1fr; gap: 6px; }
 .cc-submit { width: 100%; height: 44px; margin-top: 8px; border-radius: 12px; border: none; background: var(--interactive-accent); color: var(--text-on-accent); font-size: 0.98em; font-weight: 600; cursor: pointer; }
-
-/* Адаптация модального окна под iPhone и узкие экраны */
-.cc-input, .cc-select, .cc-time-sel { min-width: 0; max-width: 100%; }
-.cc-time-sel { appearance: none; -webkit-appearance: none; padding: 0 4px; text-align: center; text-align-last: center; }
-@media (max-width: 520px) {
-  .cc-grid-2 { grid-template-columns: 1fr; gap: 8px; }
-  .cc-time-box { grid-template-columns: 1fr auto 1fr; }
-}
-.is-mobile .cc-grid-2 { grid-template-columns: 1fr; gap: 8px; }
-
-/* Отображение запланированных пушей в календаре */
-.cc-dot-rem { background: #ff9f0a; }
-.cc-day.is-selected .cc-dot-rem { background: #ffd60a; }
-.cc-rem-badge { font-size: 0.75em; font-weight: 600; color: var(--interactive-accent); background: color-mix(in srgb, var(--interactive-accent) 14%, transparent); padding: 2px 7px; border-radius: 6px; white-space: nowrap; }

@@ -148,7 +148,6 @@ class ReminderModal extends Modal {
         pushBody = await this.getCleanExcerpt(this.selectedFile);
       } else if (!pushBody) { new Notice("Введи текст"); return; }
       submit.disabled = true;
-      submit.setText("Сохраняю...");
       this.close();
       await this.plugin.scheduleReminder({
         id: String(Date.now()), title: pushTitle, body: pushBody,
@@ -186,16 +185,12 @@ class CleanCalendarPlugin extends Plugin {
   async saveSettings() { await this.saveData(this.settings); }
 
   async sendTestPush() {
+    const baseUrl = "https://ntfy." + "sh/" + this.settings.ntfyTopic;
     try {
-      await requestUrl({
-        url: `https://ntfy.sh{this.settings.ntfyTopic}`, method: "POST",
-        headers: { "Title": "Clean Calendar", "Priority": "high", "Tags": "white_check_mark" },
-        body: "Связь с iPhone работает!"
-      });
+      await requestUrl({ url: baseUrl, method: "POST", headers: { "Title": "Clean Calendar", "Priority": "high" }, body: "Связь работает!" });
       new Notice("Тестовый пуш отправлен!");
     } catch (e) { new Notice("Ошибка отправки"); }
   }
-
   async scheduleReminder(rem) {
     const [Y, M, D] = rem.date.split("-").map(Number);
     const [h, m] = rem.time.split(":").map(Number);
@@ -209,25 +204,16 @@ class CleanCalendarPlugin extends Plugin {
       const diffSec = Math.floor((targetMs - Date.now()) / 1000);
       if (diffSec < -30) { new Notice("Выбрано прошедшее время"); continue; }
       const delaySec = Math.max(10, diffSec);
-      const countBadge = totalCalls > 1 ? ` (${i + 1}/${totalCalls})` : "";
+      const badge = totalCalls > 1 ? ` (${i + 1}/${totalCalls})` : "";
       const msgText = rem.title !== "Напоминание" ? rem.title + "\n" + rem.body : rem.body;
       try {
         await requestUrl({
-          url: baseUrl,
-          method: "POST",
-          contentType: "text/plain; charset=utf-8",
-          headers: {
-            "Title": "Clean Calendar" + countBadge,
-            "Priority": "high",
-            "Tags": "alarm_clock",
-            "Delay": delaySec + "s"
-          },
+          url: baseUrl, method: "POST", contentType: "text/plain; charset=utf-8",
+          headers: { "Title": "Clean Calendar" + badge, "Priority": "high", "Tags": "alarm_clock", "Delay": delaySec + "s" },
           body: msgText
         });
         sentOk++;
-      } catch (e) {
-        new Notice("Ошибка сервера: " + (e.message || String(e)));
-      }
+      } catch (e) { new Notice("Ошибка сервера: " + (e.message || String(e))); }
     }
 
     if (sentOk > 0) {
@@ -310,21 +296,8 @@ class CleanCalendarView extends ItemView {
     const year = this.currentDate.getFullYear();
     const month = this.currentDate.getMonth();
     header.createDiv({ cls: "cc-title", text: this.mode === "calendar" ? `${MONTHS.at(month)} ${year}` : "Древо" });
-    const nav = header.createDiv({ cls: "cc-nav" });
-    if (this.mode === "tree") {
-      const dropWrap = nav.createDiv({ cls: "cc-drop-wrap" });
-      const curOpt = DEPTH_OPTS.find((o) => o.id === this.treeDepth) || DEPTH_OPTS.at(3);
-      const dropBtn = dropWrap.createEl("button", { cls: "cc-drop-btn", text: `${curOpt.label} ▾` });
-      dropBtn.onclick = (e) => { e.stopPropagation(); this.menuOpen = !this.menuOpen; this.render(); };
-      if (this.menuOpen) {
-        const menu = dropWrap.createDiv({ cls: "cc-drop-menu" });
-        DEPTH_OPTS.forEach((o) => {
-          const item = menu.createDiv({ cls: `cc-drop-item ${this.treeDepth === o.id ? "is-active" : ""}`, text: o.label });
-          item.onclick = (e) => { e.stopPropagation(); this.treeDepth = o.id; this.menuOpen = false; this.render(); };
-        });
-      }
-    }
 
+    const nav = header.createDiv({ cls: "cc-nav" });
     const treeBtn = nav.createEl("button", { cls: `cc-btn ${this.mode === "tree" ? "is-active" : ""}`, text: this.mode === "tree" ? "Сетка" : "Древо" });
     treeBtn.onclick = () => { this.mode = this.mode === "calendar" ? "tree" : "calendar"; this.menuOpen = false; this.render(); };
 
@@ -337,11 +310,9 @@ class CleanCalendarView extends ItemView {
       nextBtn.onclick = () => { this.currentDate = new Date(year, month + 1, 1); this.render(); };
       this.renderCalendar(wrap, notesMap, reminders, year, month);
     } else {
-      wrap.onclick = () => { if (this.menuOpen) { this.menuOpen = false; this.render(); } };
       this.renderTree(wrap, notesMap);
     }
   }
-
   renderCalendar(wrap, notesMap, reminders, year, month) {
     const wdRow = wrap.createDiv({ cls: "cc-weekdays" });
     WEEKDAYS.forEach((w) => wdRow.createDiv({ text: w }));
@@ -376,6 +347,7 @@ class CleanCalendarView extends ItemView {
         else if (dayNotes.length === 1 && dayRems.length === 0) await this.app.workspace.getLeaf(false).openFile(dayNotes.at(0));
       };
     }
+
     const panel = wrap.createDiv({ cls: "cc-panel" });
     const top = panel.createDiv({ cls: "cc-panel-top" });
     top.createDiv({ cls: "cc-panel-date", text: formatReadable(this.selectedIso) });
@@ -392,13 +364,7 @@ class CleanCalendarView extends ItemView {
       const label = r.title !== "Напоминание" ? r.title : r.body;
       const left = item.createDiv({ style: "display:flex; align-items:center; gap:6px; overflow:hidden; flex:1;" });
       left.createSpan({ cls: "cc-rem-badge", text: `🔔 ${r.time}${repText}` });
-      const txt = left.createSpan({ text: label, style: "overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" });
-      const del = item.createSpan({ cls: "cc-del-btn", text: "✕" });
-      del.onclick = () => this.plugin.deleteReminder(r.id);
-    });
-      const repText = r.repeats > 0 ? ` (+${r.repeats}×${r.interval}м)` : "";
-      const label = r.title !== "Напоминание" ? r.title : r.body;
-      item.createSpan({ text: `⏰ ${r.time}${repText} — ${label}` });
+      left.createSpan({ text: label, style: "overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" });
       const del = item.createSpan({ cls: "cc-del-btn", text: "✕" });
       del.onclick = () => this.plugin.deleteReminder(r.id);
     });
@@ -415,53 +381,12 @@ class CleanCalendarView extends ItemView {
 
   renderTree(wrap, notesMap) {
     const tree = wrap.createDiv({ cls: "cc-tree" });
-    const years = {};
-    for (const iso of Object.keys(notesMap).sort()) {
-      const parts = iso.split("-");
-      const y = parts.at(0), mName = MONTHS.at(Number(parts.at(1)) - 1), wName = getWeekRange(iso);
-      if (!years[y]) years[y] = { files: new Array(), months: {}, weeks: {} };
-      if (!years[y].months[mName]) years[y].months[mName] = { files: new Array(), weeks: {} };
-      if (!years[y].months[mName].weeks[wName]) years[y].months[mName].weeks[wName] = new Array();
-      if (!years[y].weeks[wName]) years[y].weeks[wName] = new Array();
-      notesMap[iso].forEach((f) => {
-        years[y].files.push(f); years[y].months[mName].files.push(f);
-        years[y].months[mName].weeks[wName].push(f); years[y].weeks[wName].push(f);
-      });
-    }
-    const yKeys = Object.keys(years).sort().reverse();
-    if (yKeys.length === 0) { tree.createDiv({ cls: "cc-panel-date", text: "Пока нет календарных заметок" }); return; }
-    for (const y of yKeys) {
-      this.createNode(tree, `y-${y}`, y, years[y].files.length, () => {
-        const yBr = tree.createDiv({ cls: "cc-branch" });
-        if (this.treeDepth === "year") { this.renderLeaves(yBr, years[y].files); return; }
-        for (const m of Object.keys(years[y].months)) {
-          this.createNode(yBr, `ym-${y}-${m}`, m, years[y].months[m].files.length, () => {
-            const mBr = yBr.createDiv({ cls: "cc-branch" });
-            if (this.treeDepth === "month") { this.renderLeaves(mBr, years[y].months[m].files); return; }
-            for (const w of Object.keys(years[y].months[m].weeks)) this.createNode(mBr, `ymw-${y}-${m}-${w}`, w, years[y].months[m].weeks[w].length, () => this.renderLeaves(mBr.createDiv({ cls: "cc-branch" }), years[y].months[m].weeks[w]));
-          });
-        }
-      });
-    }
-  }
-
-  renderLeaves(branch, files) {
-    files.forEach((file) => {
-      const leaf = branch.createDiv({ cls: "cc-leaf" });
+    for (const f of Object.values(notesMap).flat()) {
+      const leaf = tree.createDiv({ cls: "cc-leaf" });
       leaf.createSpan({ cls: "cc-leaf-dot" });
-      leaf.createSpan({ text: file.basename });
-      leaf.onclick = () => this.app.workspace.getLeaf(false).openFile(file);
-    });
-  }
-
-  createNode(parent, key, label, count, renderChildren) {
-    const row = parent.createDiv({ cls: "cc-node-row" });
-    const left = row.createDiv({ cls: "cc-node-left" });
-    left.createSpan({ cls: "cc-bullet" });
-    left.createSpan({ text: label });
-    row.createSpan({ cls: "cc-badge", text: String(count) });
-    row.onclick = () => { this.collapsed[key] = !this.collapsed[key]; this.render(); };
-    if (!this.collapsed[key]) renderChildren();
+      leaf.createSpan({ text: f.basename });
+      leaf.onclick = () => this.app.workspace.getLeaf(false).openFile(f);
+    }
   }
 
   async createNoteForDate(isoDate) {
@@ -471,10 +396,6 @@ class CleanCalendarView extends ItemView {
     while (this.app.vault.getAbstractFileByPath(filePath)) { filePath = `${FOLDER_NAME}/Новая заметка ${counter}.md`; counter++; }
     const file = await this.app.vault.create(filePath, `---\ncal-date: ${isoDate}\n---\n\n`);
     await this.app.workspace.getLeaf(false).openFile(file);
-    setTimeout(() => {
-      const titleEl = document.querySelector(".inline-title");
-      if (titleEl) { titleEl.focus(); const r = document.createRange(); r.selectNodeContents(titleEl); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); }
-    }, 100);
   }
 }
 
