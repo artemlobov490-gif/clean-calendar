@@ -206,8 +206,7 @@ class CleanCalendarPlugin extends Plugin {
       try {
         await requestUrl({
           url: `https://ntfy.sh{this.settings.ntfyTopic}`, method: "POST",
-          headers: { "Title": `${rem.title}${countBadge}`, "Priority": "high", "Tags": "alarm_clock", "At": String(fireUnix) },
-          body: rem.body
+          headers: { "Title": "Clean Calendar" + countBadge, "Priority": "high", "Tags": "alarm_clock", "At": String(Math.max(fireUnix, Math.floor(Date.now()/1000) + 15)) }, body: (rem.title !== "Напоминание" ? rem.title + "\n" + rem.body : rem.body)
         });
         sentOk++;
       } catch (e) { console.error("ntfy error", e); }
