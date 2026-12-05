@@ -32,7 +32,6 @@ function getWeekRange(iso) {
   return "Неделя " + fmt(start) + " – " + fmt(end);
 }
 
-
 class AttachCalendarModal extends Modal {
   constructor(app, file) { super(app); this.file = file; }
   onOpen() {
@@ -110,7 +109,6 @@ class AttachCalendarModal extends Modal {
 class CleanCalendarPlugin extends Plugin {
   async onload() {
     this.registerView(VIEW_TYPE, (leaf) => new CleanCalendarView(leaf, this));
-    
     this.addCommand({
       id: "attach-note-to-calendar",
       name: "Прикрепить текущую заметку к календарю",
@@ -132,7 +130,6 @@ class CleanCalendarPlugin extends Plugin {
         });
       }
     }));
-
     this.addRibbonIcon("calendar", "Открыть Clean Calendar", () => this.activateView());
     this.addCommand({ id: "open-clean-calendar", name: "Открыть Clean Calendar", callback: () => this.activateView() });
     this.app.workspace.onLayoutReady(() => {
@@ -153,6 +150,7 @@ class CleanCalendarPlugin extends Plugin {
     workspace.revealLeaf(leaf);
   }
 }
+
 class CleanCalendarView extends ItemView {
   constructor(leaf, plugin) {
     super(leaf);
@@ -281,21 +279,27 @@ class CleanCalendarView extends ItemView {
         item.onclick = () => this.app.workspace.getLeaf(false).openFile(file);
       });
     }
-  }
 
     const activeFile = this.app.workspace.getActiveFile();
     if (activeFile && activeFile.extension === "md") {
       const isHere = dayNotes.some((f) => f.path === activeFile.path);
-      const pinBox = panel.createDiv();
-      Object.assign(pinBox.style, { marginTop: "10px", paddingTop: "10px", borderTop: "1px solid var(--background-modifier-border)" });
-      const pinBtn = pinBox.createEl("button", {
-        text: (isHere ? "Открепить «" : "Привязать «") + activeFile.basename + "»"
+      Object.assign(wrap.style, { display: "flex", flexDirection: "column", minHeight: "100%" });
+      const pinBox = wrap.createDiv();
+      Object.assign(pinBox.style, {
+        marginTop: "auto", paddingTop: "10px", paddingBottom: "4px",
+        display: "flex", justifyContent: "center", width: "100%"
       });
+      const pinBtn = pinBox.createEl("button", {
+        text: isHere ? "✕ Открепить" : "📎 Привязать"
+      });
+      pinBtn.setAttribute("title", (isHere ? "Открепить: " : "Привязать: ") + activeFile.basename);
       Object.assign(pinBtn.style, {
-        width: "100%", padding: "8px 12px", borderRadius: "8px",
-        border: "1px solid #5e9c7c", background: isHere ? "transparent" : "rgba(94, 156, 124, 0.16)",
-        color: "#e4efe8", fontSize: "13px", cursor: "pointer",
-        whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis"
+        display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "5px",
+        height: "26px", padding: "0 12px", borderRadius: "99px",
+        border: "1px solid rgba(94, 156, 124, 0.45)",
+        background: isHere ? "transparent" : "rgba(94, 156, 124, 0.14)",
+        color: "var(--text-muted)", fontSize: "11.5px", lineHeight: "1",
+        cursor: "pointer", maxWidth: "100%"
       });
       pinBtn.onclick = async () => {
         await this.app.fileManager.processFrontMatter(activeFile, (fm) => {
@@ -305,7 +309,6 @@ class CleanCalendarView extends ItemView {
         new Notice(isHere ? "Откреплено от даты" : "Привязано к " + formatReadable(this.selectedIso));
       };
     }
-
   }
 
   renderTree(wrap, notesMap) {
