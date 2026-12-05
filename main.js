@@ -2,7 +2,7 @@ const { Plugin, ItemView, Modal, Setting, PluginSettingTab, Notice, requestUrl }
 
 const VIEW_TYPE = "clean-calendar-view";
 const FOLDER_NAME = "Календарь";
-const REMINDERS_FILE = FOLDER_NAME + "/reminders.json";
+const PUSH_FOLDER = FOLDER_NAME + "/Пуши";
 const MONTHS = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
 const MONTHS_GEN = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
 const WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
@@ -213,12 +213,9 @@ class CleanCalendarPlugin extends Plugin {
     if (ok > 0) {
       try {
         if (!this.app.vault.getAbstractFileByPath(FOLDER_NAME)) await this.app.vault.createFolder(FOLDER_NAME);
-        const list = await this.getReminders();
-        list.push(rem);
-        const file = this.app.vault.getAbstractFileByPath(REMINDERS_FILE);
-        const data = JSON.stringify(list, null, 2);
-        if (file) await this.app.vault.modify(file, data);
-        else await this.app.vault.create(REMINDERS_FILE, data);
+        if (!this.app.vault.getAbstractFileByPath(PUSH_FOLDER)) await this.app.vault.createFolder(PUSH_FOLDER);
+        const fPath = PUSH_FOLDER + "/push-" + rem.id + ".json";
+        await this.app.vault.create(fPath, JSON.stringify(rem, null, 2));
       } catch (e) { console.error(e); }
       new Notice("Запланировано: " + ok);
       this.app.workspace.getLeavesOfType(VIEW_TYPE).forEach((l) => { if (l.view && l.view.render) l.view.render(); });
@@ -226,19 +223,23 @@ class CleanCalendarPlugin extends Plugin {
   }
 
   async getReminders() {
+    const out = [];
     try {
-      const file = this.app.vault.getAbstractFileByPath(REMINDERS_FILE);
-      if (!file) return [];
-      const parsed = JSON.parse(await this.app.vault.read(file));
-      return Array.isArray(parsed) ? parsed : [];
-    } catch (e) { return []; }
+      const files = this.app.vault.getFiles().filter((f) => f.path.startsWith(PUSH_FOLDER + "/") && f.extension === "json");
+      for (const f of files) {
+        try {
+          const item = JSON.parse(await this.app.vault.cachedRead(f));
+          if (item && item.id && item.date) out.push(item);
+        } catch (e) {}
+      }
+    } catch (e) {}
+    return out.sort((a, b) => (a.time || "").localeCompare(b.time || ""));
   }
 
   async deleteReminder(id) {
     try {
-      const list = (await this.getReminders()).filter((r) => r.id !== id);
-      const file = this.app.vault.getAbstractFileByPath(REMINDERS_FILE);
-      if (file) await this.app.vault.modify(file, JSON.stringify(list, null, 2));
+      const file = this.app.vault.getAbstractFileByPath(PUSH_FOLDER + "/push-" + id + ".json");
+      if (file) await this.app.vault.delete(file);
       this.app.workspace.getLeavesOfType(VIEW_TYPE).forEach((l) => { if (l.view && l.view.render) l.view.render(); });
     } catch (e) { console.error(e); }
   }
@@ -272,8 +273,8 @@ class CleanCalendarView extends ItemView {
     this.registerEvent(this.app.metadataCache.on("changed", () => this.render()));
     this.registerEvent(this.app.vault.on("rename", () => this.render()));
     this.registerEvent(this.app.vault.on("delete", () => this.render()));
-    this.registerEvent(this.app.vault.on("modify", (f) => { if (f.path === REMINDERS_FILE) this.render(); }));
-    this.registerEvent(this.app.vault.on("create", (f) => { if (f.path === REMINDERS_FILE) this.render(); }));
+    this.registerEvent(this.app.vault.on("modify", (f) => { if (f.path.startsWith(PUSH_FOLDER + "/")) this.render(); }));
+    this.registerEvent(this.app.vault.on("create", (f) => { if (f.path.startsWith(PUSH_FOLDER + "/")) this.render(); }));
   }
 
   getNotesByDate() {
