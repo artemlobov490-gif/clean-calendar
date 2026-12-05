@@ -38,22 +38,47 @@ class AttachCalendarModal extends Modal {
   onOpen() {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.createEl("h3", { text: "Прикрепить к календарю" }).style.marginTop = "0";
+    const h = contentEl.createEl("h3", { text: "Прикрепить к календарю" });
+    Object.assign(h.style, { marginTop: "0", marginBottom: "6px" });
     const sub = contentEl.createDiv({ text: "Заметка: " + this.file.basename });
-    Object.assign(sub.style, { fontSize: "13px", opacity: "0.75", marginBottom: "12px" });
+    Object.assign(sub.style, { fontSize: "13px", opacity: "0.75", marginBottom: "14px", wordBreak: "break-word" });
 
-    const input = contentEl.createEl("input", { type: "date" });
     const cache = this.app.metadataCache.getFileCache(this.file);
     const existing = cache && cache.frontmatter && cache.frontmatter["cal-date"];
-    input.value = existing ? String(existing).slice(0, 10) : toIsoDate(new Date());
-    Object.assign(input.style, {
-      width: "100%", padding: "9px 12px", borderRadius: "6px",
-      border: "1px solid #5e9c7c", background: "rgba(18, 26, 22, 0.95)",
-      color: "#e4efe8", fontSize: "15px", marginBottom: "14px"
+    const baseIso = existing ? String(existing).slice(0, 10) : toIsoDate(new Date());
+    const parts = baseIso.split("-").map(Number);
+
+    const pickerRow = contentEl.createDiv();
+    Object.assign(pickerRow.style, { display: "flex", gap: "8px", marginBottom: "16px", width: "100%" });
+
+    const styleSel = (el, flexVal) => {
+      Object.assign(el.style, {
+        flex: flexVal, minWidth: "0", height: "38px", padding: "0 10px",
+        borderRadius: "6px", border: "1px solid #5e9c7c",
+        background: "rgba(18, 26, 22, 0.95)", color: "#e4efe8", fontSize: "14px"
+      });
+    };
+
+    const daySel = pickerRow.createEl("select"); styleSel(daySel, "1");
+    for (let d = 1; d <= 31; d++) {
+      const o = daySel.createEl("option", { value: String(d).padStart(2, "0"), text: String(d) });
+      if (d === parts[2]) o.selected = true;
+    }
+
+    const monSel = pickerRow.createEl("select"); styleSel(monSel, "1.6");
+    MONTHS.forEach((m, idx) => {
+      const o = monSel.createEl("option", { value: String(idx + 1).padStart(2, "0"), text: m });
+      if (idx + 1 === parts[1]) o.selected = true;
     });
 
+    const yearSel = pickerRow.createEl("select"); styleSel(yearSel, "1.2");
+    for (let y = 2023; y <= 2030; y++) {
+      const o = yearSel.createEl("option", { value: String(y), text: String(y) });
+      if (y === parts[0]) o.selected = true;
+    }
+
     const row = contentEl.createDiv();
-    Object.assign(row.style, { display: "flex", justifyContent: "space-between", gap: "8px" });
+    Object.assign(row.style, { display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" });
 
     if (existing) {
       const del = row.createEl("button", { text: "Открепить" });
@@ -65,15 +90,17 @@ class AttachCalendarModal extends Modal {
     } else { row.createDiv(); }
 
     const right = row.createDiv();
-    right.style.display = "flex"; right.style.gap = "8px";
+    Object.assign(right.style, { display: "flex", gap: "8px" });
     const cancel = right.createEl("button", { text: "Отмена" });
     cancel.onclick = () => this.close();
 
     const save = right.createEl("button", { text: "Прикрепить", cls: "mod-cta" });
     save.onclick = async () => {
-      if (!input.value) return;
-      await this.app.fileManager.processFrontMatter(this.file, (fm) => { fm["cal-date"] = input.value; });
-      new Notice("Прикреплено к " + formatReadable(input.value));
+      const maxD = new Date(Number(yearSel.value), Number(monSel.value), 0).getDate();
+      const safeD = String(Math.min(Number(daySel.value), maxD)).padStart(2, "0");
+      const iso = yearSel.value + "-" + monSel.value + "-" + safeD;
+      await this.app.fileManager.processFrontMatter(this.file, (fm) => { fm["cal-date"] = iso; });
+      new Notice("Прикреплено к " + formatReadable(iso));
       this.close();
     };
   }
@@ -146,6 +173,7 @@ class CleanCalendarView extends ItemView {
     this.registerEvent(this.app.metadataCache.on("changed", () => this.render()));
     this.registerEvent(this.app.vault.on("rename", () => this.render()));
     this.registerEvent(this.app.vault.on("delete", () => this.render()));
+    this.registerEvent(this.app.workspace.on("active-leaf-change", () => { if (this.mode === "calendar") this.render(); }));
   }
 
   getNotesByDate() {
@@ -254,6 +282,32 @@ class CleanCalendarView extends ItemView {
       });
     }
   }
+
+    const activeFile = this.app.workspace.getActiveFile();
+    if (activeFile && activeFile.extension === "md") {
+      const isHere = dayNotes.some((f) => f.path === activeFile.path);
+      const pinBox = panel.createDiv();
+      Object.assign(pinBox.style, { marginTop: "10px", paddingTop: "10px", borderTop: "1px solid var(--background-modifier-border)" });
+      const pinBtn = pinBox.createEl("button", {
+        text: (isHere ? "Открепить «" : "Привязать «") + activeFile.basename + "»"
+      });
+      Object.assign(pinBtn.style, {
+        width: "100%", padding: "8px 12px", borderRadius: "8px",
+        border: "1px solid #5e9c7c", background: isHere ? "transparent" : "rgba(94, 156, 124, 0.16)",
+        color: "#e4efe8", fontSize: "13px", cursor: "pointer",
+        whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis"
+      });
+      pinBtn.onclick = async () => {
+        await this.app.fileManager.processFrontMatter(activeFile, (fm) => {
+          if (isHere) delete fm["cal-date"];
+          else fm["cal-date"] = this.selectedIso;
+        });
+        new Notice(isHere ? "Откреплено от даты" : "Привязано к " + formatReadable(this.selectedIso));
+      };
+    }
+
+  }
+
   renderTree(wrap, notesMap) {
     const tree = wrap.createDiv({ cls: "cc-tree" });
     const years = {};
