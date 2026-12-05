@@ -18,8 +18,21 @@ const DEFAULT_SETTINGS = {
   caldavPath: "/calendars/drenevscky%40yandex.ru/events-479014535579676/"
 };
 
+function toUtcIcs(d) {
+  return d.getUTCFullYear() +
+    String(d.getUTCMonth() + 1).padStart(2, "0") +
+    String(d.getUTCDate()).padStart(2, "0") + "T" +
+    String(d.getUTCHours()).padStart(2, "0") +
+    String(d.getUTCMinutes()).padStart(2, "0") + "00Z";
+}
+
 function buildIcs(rem) {
-  const dt = rem.date.replace(/-/g, "") + "T" + rem.time.replace(/:/g, "") + "00";
+  const [Y, M, D] = rem.date.split("-").map(Number);
+  const [h, m] = rem.time.split(":").map(Number);
+  const startDt = new Date(Y, M - 1, D, h, m, 0);
+  const endDt = new Date(startDt.getTime() + 5 * 60000);
+  const dtStart = toUtcIcs(startDt);
+  const dtEnd = toUtcIcs(endDt);
   const summary = (rem.title !== "Напоминание" ? rem.title + ": " : "") + rem.body;
   const safeSum = summary.replace(/\r?\n/g, " ");
   const safeDesc = (rem.body || "").replace(/\r?\n/g, "\\n");
@@ -29,158 +42,19 @@ function buildIcs(rem) {
     "PRODID:-//CleanCalendar//Obsidian//RU",
     "BEGIN:VEVENT",
     "UID:cc-" + rem.id + "@clean-calendar",
-    "DTSTAMP:" + dt + "Z",
-    "DTSTART;TZID=Europe/Moscow:" + dt,
-    "DTEND;TZID=Europe/Moscow:" + dt,
+    "DTSTAMP:" + dtStart,
+    "DTSTART:" + dtStart,
+    "DTEND:" + dtEnd,
     "SUMMARY:" + safeSum,
     "DESCRIPTION:" + safeDesc,
     "BEGIN:VALARM",
     "ACTION:DISPLAY",
     "DESCRIPTION:" + safeSum,
-    "TRIGGER:PT0S",
+    "TRIGGER:-PT0M",
     "END:VALARM",
     "END:VEVENT",
     "END:VCALENDAR"
   ].join("\r\n");
-}
-
-function toIsoDate(d) {
-  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-}
-
-function formatReadable(iso) {
-  const p = iso.split("-");
-  return Number(p[2]) + " " + MONTHS_GEN[Number(p[1]) - 1] + " " + p[0];
-}
-
-function getWeekRange(iso) {
-  const p = iso.split("-");
-  const d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
-  const day = d.getDay();
-  const diff = d.getDate() - day + (day === 0 ? -6 : 1);
-  const start = new Date(d.getFullYear(), d.getMonth(), diff);
-  const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
-  const fmt = (dt) => String(dt.getDate()).padStart(2, "0") + "." + String(dt.getMonth() + 1).padStart(2, "0");
-  return "Неделя " + fmt(start) + " – " + fmt(end);
-}
-
-class ReminderModal extends Modal {
-  constructor(app, plugin, defaultDate, file = null) {
-    super(app);
-    this.plugin = plugin;
-    this.date = defaultDate;
-    this.hour = String(new Date().getHours()).padStart(2, "0");
-    this.minute = "00";
-    this.text = "";
-    this.repeats = 0;
-    this.interval = 5;
-    this.sourceMode = file ? "note" : "text";
-    this.selectedFile = file;
-  }
-
-  getFiles() {
-    const all = this.app.vault.getMarkdownFiles();
-    const byDate = all.filter((f) => {
-      const cache = this.app.metadataCache.getFileCache(f);
-      const fm = cache && cache.frontmatter ? cache.frontmatter["cal-date"] : "";
-      return String(fm || "").slice(0, 10) === this.date;
-    });
-    return byDate.length > 0 ? byDate : all.slice(0, 40);
-  }
-
-  async getExcerpt(file) {
-    if (!file) return "";
-    const raw = await this.app.vault.cachedRead(file);
-    const clean = raw.replace(/^---[\s\S]*?---\s*/, "").trim();
-    return !clean ? file.basename : (clean.length > 240 ? clean.slice(0, 240) + "..." : clean);
-  }
-
-  async onOpen() { this.draw(); }
-  async draw() {
-    const { contentEl } = this;
-    contentEl.empty();
-    const box = contentEl.createDiv({ cls: "cc-modal" });
-    box.createEl("h3", { cls: "cc-modal-title", text: "Напоминание" });
-
-    const seg = box.createDiv({ cls: "cc-seg" });
-    const b1 = seg.createEl("button", { cls: "cc-seg-btn " + (this.sourceMode === "text" ? "is-active" : ""), text: "Свой текст" });
-    const b2 = seg.createEl("button", { cls: "cc-seg-btn " + (this.sourceMode === "note" ? "is-active" : ""), text: "Из заметки" });
-    b1.onclick = () => { this.sourceMode = "text"; this.draw(); };
-    b2.onclick = () => { this.sourceMode = "note"; this.draw(); };
-
-    if (this.sourceMode === "text") {
-      const f = box.createDiv({ cls: "cc-field" });
-      f.createDiv({ cls: "cc-label", text: "Текст" });
-      const inp = f.createEl("input", { cls: "cc-input", type: "text", value: this.text });
-      inp.oninput = (e) => { this.text = e.target.value; };
-      setTimeout(() => inp.focus(), 40);
-    } else {
-      const files = this.getFiles();
-      if (!this.selectedFile || !files.includes(this.selectedFile)) this.selectedFile = files[0] || null;
-      const f = box.createDiv({ cls: "cc-field" });
-      f.createDiv({ cls: "cc-label", text: "Заметка" });
-      const sel = f.createEl("select", { cls: "cc-select" });
-      files.forEach((file) => {
-        const opt = sel.createEl("option", { value: file.path, text: file.basename });
-        if (this.selectedFile && file.path === this.selectedFile.path) opt.selected = true;
-      });
-      const prev = box.createDiv({ cls: "cc-preview" });
-      prev.setText(this.selectedFile ? await this.getExcerpt(this.selectedFile) : "Нет заметок");
-      sel.onchange = async (e) => {
-        this.selectedFile = files.find((x) => x.path === e.target.value) || null;
-        prev.setText(await this.getExcerpt(this.selectedFile));
-      };
-    }
-    const r1 = box.createDiv({ cls: "cc-grid-2" });
-    const dW = r1.createDiv({ cls: "cc-field" });
-    dW.createDiv({ cls: "cc-label", text: "Дата" });
-    const dI = dW.createEl("input", { cls: "cc-input", type: "date", value: this.date });
-    dI.onchange = (e) => { this.date = e.target.value; if (this.sourceMode === "note") this.draw(); };
-
-    const tW = r1.createDiv({ cls: "cc-field" });
-    tW.createDiv({ cls: "cc-label", text: "Время (24ч)" });
-    const tB = tW.createDiv({ cls: "cc-time-box" });
-    const hS = tB.createEl("select", { cls: "cc-time-sel" });
-    for (let h = 0; h < 24; h++) {
-      const v = String(h).padStart(2, "0");
-      const o = hS.createEl("option", { value: v, text: v });
-      if (v === this.hour) o.selected = true;
-    }
-    hS.onchange = (e) => { this.hour = e.target.value; };
-    tB.createSpan({ cls: "cc-time-sep", text: ":" });
-    const mS = tB.createEl("select", { cls: "cc-time-sel" });
-    for (let m = 0; m < 60; m++) {
-      const v = String(m).padStart(2, "0");
-      const o = mS.createEl("option", { value: v, text: v });
-      if (v === this.minute) o.selected = true;
-    }
-    mS.onchange = (e) => { this.minute = e.target.value; };
-
-    const r2 = box.createDiv({ cls: "cc-grid-2" });
-    const rW = r2.createDiv({ cls: "cc-field" });
-    rW.createDiv({ cls: "cc-label", text: "Повторы" });
-    const rI = rW.createEl("input", { cls: "cc-input", type: "number", value: String(this.repeats) });
-    rI.oninput = (e) => { this.repeats = Math.max(0, Number(e.target.value) || 0); };
-
-    const iW = r2.createDiv({ cls: "cc-field" });
-    iW.createDiv({ cls: "cc-label", text: "Пауза (мин)" });
-    const iI = iW.createEl("input", { cls: "cc-input", type: "number", value: String(this.interval) });
-    iI.oninput = (e) => { this.interval = Math.max(1, Number(e.target.value) || 5); };
-
-    const btn = box.createEl("button", { cls: "cc-submit mod-cta", text: "Поставить напоминание" });
-    btn.onclick = async () => {
-      if (btn.disabled) return;
-      let title = "Напоминание", body = this.text.trim();
-      if (this.sourceMode === "note") {
-        if (!this.selectedFile) { new Notice("Выбери заметку"); return; }
-        title = this.selectedFile.basename;
-        body = await this.getExcerpt(this.selectedFile);
-      } else if (!body) { new Notice("Введи текст"); return; }
-      btn.disabled = true;
-      this.close();
-      await this.plugin.scheduleReminder({ id: String(Date.now()), title, body, date: this.date, time: this.hour + ":" + this.minute, repeats: this.repeats, interval: this.interval });
-    };
-  }
 }
 
 class CleanCalendarSettingTab extends PluginSettingTab {
@@ -266,13 +140,19 @@ class CleanCalendarPlugin extends Plugin {
 
     if (created.length > 0) {
       let synced = 0;
+      let urgentUrl = "";
       for (const item of created) {
         if (await this.putCalDav(item)) synced++;
-        const itemMs = new Date(item.date + "T" + item.time + ":00").getTime();
-        if (Platform.isMobile && itemMs - Date.now() < 20 * 60000) {
-          const sum = (item.title !== "Напоминание" ? item.title + ": " : "") + item.body;
-          const payload = encodeURIComponent(item.date + " " + item.time + "|" + sum);
-          window.open("shortcuts://run-" + "shortcut?name=ObsidianPush&input=text&text=" + payload);
+        const p = item.date.split("-").map(Number);
+        const t = item.time.split(":").map(Number);
+        const itemMs = new Date(p[0], p[1] - 1, p[2], t[0], t[1], 0).getTime();
+        const diff = itemMs - Date.now();
+        if (!urgentUrl && Platform.isMobile && diff >= -60000 && diff < 20 * 60000) {
+          const rawSum = (item.title !== "Напоминание" ? item.title + ": " : "") + item.body;
+          const cleanSum = rawSum.replace(/\r?\n/g, " ").replace(/\|/g, "/").slice(0, 160);
+          const dateFmt = item.date.replace(/-/g, "/") + " " + item.time;
+          const payload = encodeURIComponent(dateFmt + "|" + cleanSum);
+          urgentUrl = "shortcuts://run-" + "shortcut?name=ObsidianPush&input=text&text=" + payload;
         }
       }
       try {
@@ -283,6 +163,9 @@ class CleanCalendarPlugin extends Plugin {
       } catch (e) { console.error(e); }
       new Notice("В календарь: " + synced + "/" + created.length);
       this.app.workspace.getLeavesOfType(VIEW_TYPE).forEach((l) => { if (l.view && l.view.render) l.view.render(); });
+      if (urgentUrl) {
+        window.open(urgentUrl);
+      }
     }
   }
 
