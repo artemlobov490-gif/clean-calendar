@@ -62,7 +62,7 @@ class CleanCalendarView extends ItemView {
     this.currentDate = new Date();
     this.selectedIso = toIsoDate(new Date());
     this.mode = "calendar";
-    this.treeDepth = "week";
+    this.treeDepth = "year";
     this.collapsed = {};
   }
 
@@ -104,27 +104,31 @@ class CleanCalendarView extends ItemView {
     if (this.mode === "calendar") titleBox.createSpan({ cls: "cc-year", text: String(year) });
 
     const nav = header.createDiv({ cls: "cc-nav" });
+    if (this.mode === "tree") {
+      const sel = nav.createEl("select", { cls: "cc-select" });
+      DEPTH_OPTS.forEach((o) => {
+        const opt = sel.createEl("option", { value: o.id, text: o.label });
+        if (this.treeDepth === o.id) opt.selected = true;
+      });
+      sel.onchange = (e) => { this.treeDepth = e.target.value; this.render(); };
+    }
+
     const treeBtn = nav.createEl("button", { cls: "cc-btn " + (this.mode === "tree" ? "is-active" : ""), text: this.mode === "tree" ? "Сетка" : "Древо" });
     treeBtn.onclick = () => { this.mode = this.mode === "calendar" ? "tree" : "calendar"; this.render(); };
 
     if (this.mode === "calendar") {
-      const ctrl = nav.createDiv({ cls: "cc-seg-nav" });
-      const prevBtn = ctrl.createEl("button", { cls: "cc-icon-btn", text: "‹" });
+      const prevBtn = nav.createEl("button", { cls: "cc-btn", text: "‹" });
       prevBtn.onclick = () => { this.currentDate = new Date(year, month - 1, 1); this.render(); };
-      const todayBtn = ctrl.createEl("button", { cls: "cc-today-btn", text: "Сегодня" });
+      const todayBtn = nav.createEl("button", { cls: "cc-btn", text: "Сегодня" });
       todayBtn.onclick = () => { this.currentDate = new Date(); this.selectedIso = toIsoDate(new Date()); this.render(); };
-      const nextBtn = ctrl.createEl("button", { cls: "cc-icon-btn", text: "›" });
+      const nextBtn = nav.createEl("button", { cls: "cc-btn", text: "›" });
       nextBtn.onclick = () => { this.currentDate = new Date(year, month + 1, 1); this.render(); };
       this.renderCalendarGrid(wrap, year, month, notesMap);
     } else {
-      const depthBar = wrap.createDiv({ cls: "cc-depth-bar" });
-      DEPTH_OPTS.forEach((o) => {
-        const chip = depthBar.createEl("button", { cls: "cc-chip " + (this.treeDepth === o.id ? "is-active" : ""), text: o.label });
-        chip.onclick = () => { this.treeDepth = o.id; this.render(); };
-      });
       this.renderTree(wrap, notesMap);
     }
   }
+
   renderCalendarGrid(wrap, year, month, notesMap) {
     const card = wrap.createDiv({ cls: "cc-card" });
     const wdRow = card.createDiv({ cls: "cc-weekdays" });

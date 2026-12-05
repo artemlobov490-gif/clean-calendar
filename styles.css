@@ -450,3 +450,25 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.cc-select {
+  height: 30px;
+  max-width: 155px;
+  padding: 0 24px 0 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-normal);
+  background-color: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  cursor: pointer;
+  outline: none;
+  box-shadow: none;
+  text-overflow: ellipsis;
+}
+
+.cc-select:hover,
+.cc-select:focus {
+  border-color: var(--interactive-accent);
+  background-color: var(--background-modifier-hover);
+}
