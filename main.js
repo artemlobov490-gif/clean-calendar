@@ -1,4 +1,4 @@
-const { Plugin, ItemView, Modal, Setting, PluginSettingTab, Notice, requestUrl } = require("obsidian");
+const { Plugin, ItemView, Modal, Setting, PluginSettingTab, Notice, Platform, requestUrl } = require("obsidian");
 
 const VIEW_TYPE = "clean-calendar-view";
 const FOLDER_NAME = "Календарь";
@@ -266,7 +266,15 @@ class CleanCalendarPlugin extends Plugin {
 
     if (created.length > 0) {
       let synced = 0;
-      for (const item of created) { if (await this.putCalDav(item)) synced++; }
+      for (const item of created) {
+        if (await this.putCalDav(item)) synced++;
+        const itemMs = new Date(item.date + "T" + item.time + ":00").getTime();
+        if (Platform.isMobile && itemMs - Date.now() < 20 * 60000) {
+          const sum = (item.title !== "Напоминание" ? item.title + ": " : "") + item.body;
+          const payload = encodeURIComponent(item.date + " " + item.time + "|" + sum);
+          window.open("shortcuts://run-" + "shortcut?name=ObsidianPush&input=text&text=" + payload);
+        }
+      }
       try {
         if (!this.app.vault.getAbstractFileByPath(FOLDER_NAME)) await this.app.vault.createFolder(FOLDER_NAME);
         const list = await this.getReminders();

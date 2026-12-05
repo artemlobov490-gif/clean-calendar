@@ -1,7 +1,7 @@
 {
   "id": "clean-calendar",
   "name": "Clean Calendar",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "minAppVersion": "1.0.0",
   "description": "Minimalist calendar and tree view with ntfy push reminders",
   "author": "Daniil Drinevskij",
