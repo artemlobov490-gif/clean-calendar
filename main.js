@@ -172,7 +172,7 @@ class CleanCalendarPlugin extends Plugin {
     this.addCommand({ id: "open-clean-calendar", name: "Открыть Clean Calendar", callback: () => this.activateView() });
     this.addCommand({ id: "add-calendar-reminder", name: "Поставить напоминание", callback: () => new ReminderModal(this.app, this, toIsoDate(new Date()), this.app.workspace.getActiveFile()).open() });
     this.addSettingTab(new CleanCalendarSettingTab(this.app, this));
-    this.app.workspace.onLayoutReady(() => { if (!this.app.isMobile && this.app.workspace.getLeavesOfType(VIEW_TYPE).length === 0) this.activateView(); });
+    this.app.workspace.onLayoutReady(() => { if (this.app.workspace.getLeavesOfType(VIEW_TYPE).length === 0) { const leaf = this.app.workspace.getRightLeaf(false); if (leaf) leaf.setViewState({ type: VIEW_TYPE, active: false }); } });
   }
 
   async loadSettings() {
