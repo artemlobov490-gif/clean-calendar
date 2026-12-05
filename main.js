@@ -1,4 +1,4 @@
-const { Plugin, ItemView } = require("obsidian");
+const { Plugin, ItemView, Modal, Notice } = require("obsidian");
 
 const VIEW_TYPE = "clean-calendar-view";
 const FOLDER_NAME = "Календарь";
@@ -32,9 +32,80 @@ function getWeekRange(iso) {
   return "Неделя " + fmt(start) + " – " + fmt(end);
 }
 
+
+class AttachCalendarModal extends Modal {
+  constructor(app, file) { super(app); this.file = file; }
+  onOpen() {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.createEl("h3", { text: "Прикрепить к календарю" }).style.marginTop = "0";
+    const sub = contentEl.createDiv({ text: "Заметка: " + this.file.basename });
+    Object.assign(sub.style, { fontSize: "13px", opacity: "0.75", marginBottom: "12px" });
+
+    const input = contentEl.createEl("input", { type: "date" });
+    const cache = this.app.metadataCache.getFileCache(this.file);
+    const existing = cache && cache.frontmatter && cache.frontmatter["cal-date"];
+    input.value = existing ? String(existing).slice(0, 10) : toIsoDate(new Date());
+    Object.assign(input.style, {
+      width: "100%", padding: "9px 12px", borderRadius: "6px",
+      border: "1px solid #5e9c7c", background: "rgba(18, 26, 22, 0.95)",
+      color: "#e4efe8", fontSize: "15px", marginBottom: "14px"
+    });
+
+    const row = contentEl.createDiv();
+    Object.assign(row.style, { display: "flex", justifyContent: "space-between", gap: "8px" });
+
+    if (existing) {
+      const del = row.createEl("button", { text: "Открепить" });
+      del.onclick = async () => {
+        await this.app.fileManager.processFrontMatter(this.file, (fm) => { delete fm["cal-date"]; });
+        new Notice("Откреплено от календаря");
+        this.close();
+      };
+    } else { row.createDiv(); }
+
+    const right = row.createDiv();
+    right.style.display = "flex"; right.style.gap = "8px";
+    const cancel = right.createEl("button", { text: "Отмена" });
+    cancel.onclick = () => this.close();
+
+    const save = right.createEl("button", { text: "Прикрепить", cls: "mod-cta" });
+    save.onclick = async () => {
+      if (!input.value) return;
+      await this.app.fileManager.processFrontMatter(this.file, (fm) => { fm["cal-date"] = input.value; });
+      new Notice("Прикреплено к " + formatReadable(input.value));
+      this.close();
+    };
+  }
+  onClose() { this.contentEl.empty(); }
+}
+
 class CleanCalendarPlugin extends Plugin {
   async onload() {
     this.registerView(VIEW_TYPE, (leaf) => new CleanCalendarView(leaf, this));
+    
+    this.addCommand({
+      id: "attach-note-to-calendar",
+      name: "Прикрепить текущую заметку к календарю",
+      checkCallback: (checking) => {
+        const file = this.app.workspace.getActiveFile();
+        if (file && file.extension === "md") {
+          if (!checking) new AttachCalendarModal(this.app, file).open();
+          return true;
+        }
+        return false;
+      }
+    });
+    this.registerEvent(this.app.workspace.on("file-menu", (menu, file) => {
+      if (file && file.extension === "md") {
+        menu.addItem((item) => {
+          item.setTitle("Прикрепить к календарю").setIcon("calendar").onClick(() => {
+            new AttachCalendarModal(this.app, file).open();
+          });
+        });
+      }
+    }));
+
     this.addRibbonIcon("calendar", "Открыть Clean Calendar", () => this.activateView());
     this.addCommand({ id: "open-clean-calendar", name: "Открыть Clean Calendar", callback: () => this.activateView() });
     this.app.workspace.onLayoutReady(() => {
