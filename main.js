@@ -2,19 +2,36 @@ const { Plugin, ItemView, Modal, Setting, PluginSettingTab, Notice, requestUrl }
 
 const VIEW_TYPE = "clean-calendar-view";
 const FOLDER_NAME = "Календарь";
-const REMINDERS_FILE = `${FOLDER_NAME}/reminders.json`;
+const REMINDERS_FILE = FOLDER_NAME + "/reminders.json";
 const MONTHS = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
 const MONTHS_GEN = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
 const WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+const DEPTH_OPTS = [
+  { id: "year", label: "Год" },
+  { id: "year-week", label: "Год · Неделя" },
+  { id: "month", label: "Год · Месяц" },
+  { id: "week", label: "Год · Месяц · Неделя" }
+];
 const DEFAULT_SETTINGS = { ntfyTopic: "daniil-cal-99218" };
 
 function toIsoDate(d) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 }
 
 function formatReadable(iso) {
   const p = iso.split("-");
-  return `${Number(p[2])} ${MONTHS_GEN[Number(p[1]) - 1]} ${p[0]}`;
+  return Number(p[2]) + " " + MONTHS_GEN[Number(p[1]) - 1] + " " + p[0];
+}
+
+function getWeekRange(iso) {
+  const p = iso.split("-");
+  const d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+  const day = d.getDay();
+  const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+  const start = new Date(d.getFullYear(), d.getMonth(), diff);
+  const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
+  const fmt = (dt) => String(dt.getDate()).padStart(2, "0") + "." + String(dt.getMonth() + 1).padStart(2, "0");
+  return "Неделя " + fmt(start) + " – " + fmt(end);
 }
 
 class ReminderModal extends Modal {
@@ -33,19 +50,22 @@ class ReminderModal extends Modal {
 
   getFiles() {
     const all = this.app.vault.getMarkdownFiles();
-    const byDate = all.filter((f) => String(this.app.metadataCache.getFileCache(f)?.frontmatter?.["cal-date"] || "").startsWith(this.date));
+    const byDate = all.filter((f) => {
+      const cache = this.app.metadataCache.getFileCache(f);
+      const fm = cache && cache.frontmatter ? cache.frontmatter["cal-date"] : "";
+      return String(fm || "").slice(0, 10) === this.date;
+    });
     return byDate.length > 0 ? byDate : all.slice(0, 40);
   }
 
   async getExcerpt(file) {
     if (!file) return "";
-    const raw = await this.app.vault.read(file);
+    const raw = await this.app.vault.cachedRead(file);
     const clean = raw.replace(/^---[\s\S]*?---\s*/, "").trim();
     return !clean ? file.basename : (clean.length > 240 ? clean.slice(0, 240) + "..." : clean);
   }
 
   async onOpen() { this.draw(); }
-
   async draw() {
     const { contentEl } = this;
     contentEl.empty();
@@ -53,8 +73,8 @@ class ReminderModal extends Modal {
     box.createEl("h3", { cls: "cc-modal-title", text: "Напоминание" });
 
     const seg = box.createDiv({ cls: "cc-seg" });
-    const b1 = seg.createEl("button", { cls: `cc-seg-btn ${this.sourceMode === "text" ? "is-active" : ""}`, text: "Свой текст" });
-    const b2 = seg.createEl("button", { cls: `cc-seg-btn ${this.sourceMode === "note" ? "is-active" : ""}`, text: "Из заметки" });
+    const b1 = seg.createEl("button", { cls: "cc-seg-btn " + (this.sourceMode === "text" ? "is-active" : ""), text: "Свой текст" });
+    const b2 = seg.createEl("button", { cls: "cc-seg-btn " + (this.sourceMode === "note" ? "is-active" : ""), text: "Из заметки" });
     b1.onclick = () => { this.sourceMode = "text"; this.draw(); };
     b2.onclick = () => { this.sourceMode = "note"; this.draw(); };
 
@@ -81,7 +101,6 @@ class ReminderModal extends Modal {
         prev.setText(await this.getExcerpt(this.selectedFile));
       };
     }
-
     const r1 = box.createDiv({ cls: "cc-grid-2" });
     const dW = r1.createDiv({ cls: "cc-field" });
     dW.createDiv({ cls: "cc-label", text: "Дата" });
@@ -129,7 +148,7 @@ class ReminderModal extends Modal {
       } else if (!body) { new Notice("Введи текст"); return; }
       btn.disabled = true;
       this.close();
-      await this.plugin.scheduleReminder({ id: String(Date.now()), title, body, date: this.date, time: `${this.hour}:${this.minute}`, repeats: this.repeats, interval: this.interval });
+      await this.plugin.scheduleReminder({ id: String(Date.now()), title, body, date: this.date, time: this.hour + ":" + this.minute, repeats: this.repeats, interval: this.interval });
     };
   }
 }
@@ -156,13 +175,16 @@ class CleanCalendarPlugin extends Plugin {
     this.app.workspace.onLayoutReady(() => { if (!this.app.isMobile && this.app.workspace.getLeavesOfType(VIEW_TYPE).length === 0) this.activateView(); });
   }
 
-  async loadSettings() { this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData()); }
+  async loadSettings() {
+    try { this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData()); }
+    catch (e) { this.settings = Object.assign({}, DEFAULT_SETTINGS); }
+  }
   async saveSettings() { await this.saveData(this.settings); }
 
   async pushNow(title, body) {
     const url = "https://ntfy." + "sh/" + this.settings.ntfyTopic;
     try {
-      await requestUrl({ url, method: "POST", contentType: "text/plain; charset=utf-8", headers: { "Title": title, "Priority": "urgent", "Tags": "alarm_clock" }, body });
+      await requestUrl({ url, method: "POST", contentType: "text/plain; charset=utf-8", headers: { "Title": title, "Priority": "5", "Tags": "alarm_clock,rotating_light" }, body });
     } catch (e) { console.error(e); }
   }
 
@@ -177,50 +199,53 @@ class CleanCalendarPlugin extends Plugin {
     for (let i = 0; i < total; i++) {
       const targetMs = baseMs + i * rem.interval * 60000;
       const waitMs = targetMs - Date.now();
-      if (waitMs < -30000) { new Notice("Выбрано прошедшее время"); continue; }
-      const badge = total > 1 ? ` (${i + 1}/${total})` : "";
+      if (waitMs < -60000) { new Notice("Выбрано прошедшее время"); continue; }
+      const badge = total > 1 ? " (" + (i + 1) + "/" + total + ")" : "";
       const text = rem.title !== "Напоминание" ? rem.title + String.fromCharCode(10) + rem.body : rem.body;
-
-      if (waitMs <= 3600000) {
-        setTimeout(() => this.pushNow("Clean Calendar" + badge, text), Math.max(1000, waitMs));
+      const headers = { "Title": "Clean Calendar" + badge, "Priority": "5", "Tags": "alarm_clock,rotating_light" };
+      if (waitMs > 15000) headers["At"] = String(Math.floor(targetMs / 1000));
+      try {
+        await requestUrl({ url, method: "POST", contentType: "text/plain; charset=utf-8", headers, body: text });
         ok++;
-      } else {
-        const unix = Math.floor(targetMs / 1000);
-        try {
-          await requestUrl({ url, method: "POST", contentType: "text/plain; charset=utf-8", headers: { "Title": "Clean Calendar" + badge, "Priority": "urgent", "At": String(unix) }, body: text });
-          ok++;
-        } catch (e) { new Notice("Ошибка сервера: " + (e.message || e)); }
-      }
+      } catch (e) { new Notice("Ошибка сервера: " + (e.message || e)); }
     }
 
     if (ok > 0) {
-      if (!this.app.vault.getAbstractFileByPath(FOLDER_NAME)) await this.app.vault.createFolder(FOLDER_NAME);
-      const list = await this.getReminders();
-      list.push(rem);
-      const file = this.app.vault.getAbstractFileByPath(REMINDERS_FILE);
-      const data = JSON.stringify(list, null, 2);
-      if (file) await this.app.vault.modify(file, data);
-      else await this.app.vault.create(REMINDERS_FILE, data);
-      new Notice(`Запланировано: ${ok}`);
-      this.app.workspace.getLeavesOfType(VIEW_TYPE).forEach((l) => l.view.render());
+      try {
+        if (!this.app.vault.getAbstractFileByPath(FOLDER_NAME)) await this.app.vault.createFolder(FOLDER_NAME);
+        const list = await this.getReminders();
+        list.push(rem);
+        const file = this.app.vault.getAbstractFileByPath(REMINDERS_FILE);
+        const data = JSON.stringify(list, null, 2);
+        if (file) await this.app.vault.modify(file, data);
+        else await this.app.vault.create(REMINDERS_FILE, data);
+      } catch (e) { console.error(e); }
+      new Notice("Запланировано: " + ok);
+      this.app.workspace.getLeavesOfType(VIEW_TYPE).forEach((l) => { if (l.view && l.view.render) l.view.render(); });
     }
   }
+
   async getReminders() {
-    const file = this.app.vault.getAbstractFileByPath(REMINDERS_FILE);
-    if (!file) return [];
-    try { return JSON.parse(await this.app.vault.read(file)); } catch (e) { return []; }
+    try {
+      const file = this.app.vault.getAbstractFileByPath(REMINDERS_FILE);
+      if (!file) return [];
+      const parsed = JSON.parse(await this.app.vault.read(file));
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) { return []; }
   }
 
   async deleteReminder(id) {
-    const list = (await this.getReminders()).filter((r) => r.id !== id);
-    const file = this.app.vault.getAbstractFileByPath(REMINDERS_FILE);
-    if (file) await this.app.vault.modify(file, JSON.stringify(list, null, 2));
-    this.app.workspace.getLeavesOfType(VIEW_TYPE).forEach((l) => l.view.render());
+    try {
+      const list = (await this.getReminders()).filter((r) => r.id !== id);
+      const file = this.app.vault.getAbstractFileByPath(REMINDERS_FILE);
+      if (file) await this.app.vault.modify(file, JSON.stringify(list, null, 2));
+      this.app.workspace.getLeavesOfType(VIEW_TYPE).forEach((l) => { if (l.view && l.view.render) l.view.render(); });
+    } catch (e) { console.error(e); }
   }
 
   async activateView() {
     const { workspace } = this.app;
-    let leaf = workspace.getLeavesOfType(VIEW_TYPE).at(0);
+    let leaf = workspace.getLeavesOfType(VIEW_TYPE)[0];
     if (!leaf) { leaf = workspace.getRightLeaf(false); await leaf.setViewState({ type: VIEW_TYPE, active: true }); }
     workspace.revealLeaf(leaf);
   }
@@ -233,6 +258,9 @@ class CleanCalendarView extends ItemView {
     this.currentDate = new Date();
     this.selectedIso = toIsoDate(new Date());
     this.mode = "calendar";
+    this.treeDepth = "week";
+    this.menuOpen = false;
+    this.collapsed = {};
   }
 
   getViewType() { return VIEW_TYPE; }
@@ -240,7 +268,7 @@ class CleanCalendarView extends ItemView {
   getIcon() { return "calendar"; }
 
   async onOpen() {
-    this.render();
+    await this.render();
     this.registerEvent(this.app.metadataCache.on("changed", () => this.render()));
     this.registerEvent(this.app.vault.on("rename", () => this.render()));
     this.registerEvent(this.app.vault.on("delete", () => this.render()));
@@ -249,7 +277,8 @@ class CleanCalendarView extends ItemView {
   getNotesByDate() {
     const map = {};
     for (const file of this.app.vault.getMarkdownFiles()) {
-      const calDate = this.app.metadataCache.getFileCache(file)?.frontmatter?.["cal-date"];
+      const cache = this.app.metadataCache.getFileCache(file);
+      const calDate = cache && cache.frontmatter ? cache.frontmatter["cal-date"] : null;
       if (calDate) {
         const key = String(calDate).slice(0, 10);
         if (!map[key]) map[key] = [];
@@ -260,7 +289,7 @@ class CleanCalendarView extends ItemView {
   }
 
   async render() {
-    const container = this.containerEl.children.item(1);
+    const container = this.contentEl;
     container.empty();
     const wrap = container.createDiv({ cls: "cc-wrap" });
     const notesMap = this.getNotesByDate();
@@ -268,31 +297,39 @@ class CleanCalendarView extends ItemView {
 
     const header = wrap.createDiv({ cls: "cc-header" });
     const year = this.currentDate.getFullYear(), month = this.currentDate.getMonth();
-    header.createDiv({ cls: "cc-title", text: this.mode === "calendar" ? `${MONTHS[month]} ${year}` : "Список" });
+    header.createDiv({ cls: "cc-title", text: this.mode === "calendar" ? MONTHS[month] + " " + year : "Древо" });
 
     const nav = header.createDiv({ cls: "cc-nav" });
-    const treeBtn = nav.createEl("button", { cls: `cc-btn ${this.mode === "tree" ? "is-active" : ""}`, text: this.mode === "tree" ? "Сетка" : "Список" });
-    treeBtn.onclick = () => { this.mode = this.mode === "calendar" ? "tree" : "calendar"; this.render(); };
-
-    if (this.mode === "calendar") {
-      const prev = nav.createEl("button", { cls: "cc-btn", text: "‹" });
-      const tod = nav.createEl("button", { cls: "cc-btn", text: "•" });
-      const next = nav.createEl("button", { cls: "cc-btn", text: "›" });
-      prev.onclick = () => { this.currentDate = new Date(year, month - 1, 1); this.render(); };
-      tod.onclick = () => { this.currentDate = new Date(); this.selectedIso = toIsoDate(new Date()); this.render(); };
-      next.onclick = () => { this.currentDate = new Date(year, month + 1, 1); this.render(); };
-      this.renderCalendar(wrap, notesMap, reminders, year, month);
-    } else {
-      const tree = wrap.createDiv({ cls: "cc-tree" });
-      for (const f of Object.values(notesMap).flat()) {
-        const leaf = tree.createDiv({ cls: "cc-leaf" });
-        leaf.createSpan({ cls: "cc-leaf-dot" });
-        leaf.createSpan({ text: f.basename });
-        leaf.onclick = () => this.app.workspace.getLeaf(false).openFile(f);
+    if (this.mode === "tree") {
+      const dropWrap = nav.createDiv({ cls: "cc-drop-wrap" });
+      const curOpt = DEPTH_OPTS.find((o) => o.id === this.treeDepth) || DEPTH_OPTS[3];
+      const dropBtn = dropWrap.createEl("button", { cls: "cc-drop-btn", text: curOpt.label + " ▾" });
+      dropBtn.onclick = (e) => { e.stopPropagation(); this.menuOpen = !this.menuOpen; this.render(); };
+      if (this.menuOpen) {
+        const menu = dropWrap.createDiv({ cls: "cc-drop-menu" });
+        DEPTH_OPTS.forEach((o) => {
+          const item = menu.createDiv({ cls: "cc-drop-item " + (this.treeDepth === o.id ? "is-active" : ""), text: o.label });
+          item.onclick = (e) => { e.stopPropagation(); this.treeDepth = o.id; this.menuOpen = false; this.render(); };
+        });
       }
     }
-  }
 
+    const treeBtn = nav.createEl("button", { cls: "cc-btn " + (this.mode === "tree" ? "is-active" : ""), text: this.mode === "tree" ? "Сетка" : "Древо" });
+    treeBtn.onclick = () => { this.mode = this.mode === "calendar" ? "tree" : "calendar"; this.menuOpen = false; this.render(); };
+
+    if (this.mode === "calendar") {
+      const prevBtn = nav.createEl("button", { cls: "cc-btn", text: "‹" });
+      const todayBtn = nav.createEl("button", { cls: "cc-btn", text: "•" });
+      const nextBtn = nav.createEl("button", { cls: "cc-btn", text: "›" });
+      prevBtn.onclick = () => { this.currentDate = new Date(year, month - 1, 1); this.render(); };
+      todayBtn.onclick = () => { this.currentDate = new Date(); this.selectedIso = toIsoDate(new Date()); this.render(); };
+      nextBtn.onclick = () => { this.currentDate = new Date(year, month + 1, 1); this.render(); };
+      this.renderCalendar(wrap, notesMap, reminders, year, month);
+    } else {
+      wrap.onclick = () => { if (this.menuOpen) { this.menuOpen = false; this.render(); } };
+      this.renderTree(wrap, notesMap);
+    }
+  }
   renderCalendar(wrap, notesMap, reminders, year, month) {
     const wdRow = wrap.createDiv({ cls: "cc-weekdays" });
     WEEKDAYS.forEach((w) => wdRow.createDiv({ text: w }));
@@ -340,10 +377,10 @@ class CleanCalendarView extends ItemView {
     const list = panel.createDiv({ cls: "cc-list" });
     reminders.filter((r) => r.date === this.selectedIso).forEach((r) => {
       const item = list.createDiv({ cls: "cc-item cc-item-rem" });
-      const repText = r.repeats > 0 ? ` (+${r.repeats}×${r.interval}м)` : "";
+      const repText = r.repeats > 0 ? " (+" + r.repeats + "×" + r.interval + "м)" : "";
       const label = r.title !== "Напоминание" ? r.title : r.body;
       const left = item.createDiv({ style: "display:flex; align-items:center; gap:6px; overflow:hidden; flex:1;" });
-      left.createSpan({ cls: "cc-rem-badge", text: `🔔 ${r.time}${repText}` });
+      left.createSpan({ cls: "cc-rem-badge", text: "🔔 " + r.time + repText });
       left.createSpan({ text: label, style: "overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" });
       const del = item.createSpan({ cls: "cc-del-btn", text: "✕" });
       del.onclick = () => this.plugin.deleteReminder(r.id);
@@ -359,12 +396,63 @@ class CleanCalendarView extends ItemView {
     });
   }
 
+  renderTree(wrap, notesMap) {
+    const tree = wrap.createDiv({ cls: "cc-tree" });
+    const years = {};
+    for (const iso of Object.keys(notesMap).sort()) {
+      const p = iso.split("-");
+      const y = p[0], mName = MONTHS[Number(p[1]) - 1], wName = getWeekRange(iso);
+      if (!years[y]) years[y] = { files: [], months: {}, weeks: {} };
+      if (!years[y].months[mName]) years[y].months[mName] = { files: [], weeks: {} };
+      if (!years[y].months[mName].weeks[wName]) years[y].months[mName].weeks[wName] = [];
+      if (!years[y].weeks[wName]) years[y].weeks[wName] = [];
+      notesMap[iso].forEach((f) => {
+        years[y].files.push(f); years[y].months[mName].files.push(f);
+        years[y].months[mName].weeks[wName].push(f); years[y].weeks[wName].push(f);
+      });
+    }
+    const yKeys = Object.keys(years).sort().reverse();
+    if (yKeys.length === 0) { tree.createDiv({ cls: "cc-panel-date", text: "Пока нет календарных заметок" }); return; }
+    for (const y of yKeys) {
+      this.createNode(tree, "y-" + y, y, years[y].files.length, () => {
+        const yBr = tree.createDiv({ cls: "cc-branch" });
+        if (this.treeDepth === "year") { this.renderLeaves(yBr, years[y].files); return; }
+        for (const m of Object.keys(years[y].months)) {
+          this.createNode(yBr, "ym-" + y + "-" + m, m, years[y].months[m].files.length, () => {
+            const mBr = yBr.createDiv({ cls: "cc-branch" });
+            if (this.treeDepth === "month") { this.renderLeaves(mBr, years[y].months[m].files); return; }
+            for (const w of Object.keys(years[y].months[m].weeks)) this.createNode(mBr, "ymw-" + y + "-" + m + "-" + w, w, years[y].months[m].weeks[w].length, () => this.renderLeaves(mBr.createDiv({ cls: "cc-branch" }), years[y].months[m].weeks[w]));
+          });
+        }
+      });
+    }
+  }
+
+  renderLeaves(branch, files) {
+    files.forEach((file) => {
+      const leaf = branch.createDiv({ cls: "cc-leaf" });
+      leaf.createSpan({ cls: "cc-leaf-dot" });
+      leaf.createSpan({ text: file.basename });
+      leaf.onclick = () => this.app.workspace.getLeaf(false).openFile(file);
+    });
+  }
+
+  createNode(parent, key, label, count, renderChildren) {
+    const row = parent.createDiv({ cls: "cc-node-row" });
+    const left = row.createDiv({ cls: "cc-node-left" });
+    left.createSpan({ cls: "cc-bullet" });
+    left.createSpan({ text: label });
+    row.createSpan({ cls: "cc-badge", text: String(count) });
+    row.onclick = () => { this.collapsed[key] = !this.collapsed[key]; this.render(); };
+    if (!this.collapsed[key]) renderChildren();
+  }
+
   async createNoteForDate(isoDate) {
     if (!this.app.vault.getAbstractFileByPath(FOLDER_NAME)) await this.app.vault.createFolder(FOLDER_NAME);
-    let filePath = `${FOLDER_NAME}/Новая заметка.md`;
+    let filePath = FOLDER_NAME + "/Новая заметка.md";
     let counter = 1;
-    while (this.app.vault.getAbstractFileByPath(filePath)) { filePath = `${FOLDER_NAME}/Новая заметка ${counter}.md`; counter++; }
-    const file = await this.app.vault.create(filePath, `---\ncal-date: ${isoDate}\n---\n\n`);
+    while (this.app.vault.getAbstractFileByPath(filePath)) { filePath = FOLDER_NAME + "/Новая заметка " + counter + ".md"; counter++; }
+    const file = await this.app.vault.create(filePath, "---\ncal-date: " + isoDate + "\n---\n\n");
     await this.app.workspace.getLeaf(false).openFile(file);
   }
 }

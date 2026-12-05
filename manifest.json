@@ -1,9 +1,9 @@
 {
   "id": "clean-calendar",
   "name": "Clean Calendar",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "minAppVersion": "1.0.0",
-  "description": "Минималистичный календарь без цифр в названиях заметок.",
-  "author": "Custom",
+  "description": "Minimalist calendar and tree view with ntfy push reminders",
+  "author": "Daniil Drinevskij",
   "isDesktopOnly": false
 }
