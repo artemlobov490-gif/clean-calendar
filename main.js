@@ -280,7 +280,7 @@ class CleanCalendarView extends ItemView {
       });
     }
 
-    const activeFile = this.app.workspace.getActiveFile();
+    const activeFile = this.app.workspace.getActiveFile() || this.app.vault.getAbstractFileByPath(this.app.workspace.getLastOpenFiles()[0] || "");
     if (activeFile && activeFile.extension === "md") {
       const isHere = dayNotes.some((f) => f.path === activeFile.path);
       Object.assign(wrap.style, { display: "flex", flexDirection: "column", minHeight: "100%" });
