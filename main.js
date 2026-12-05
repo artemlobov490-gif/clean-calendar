@@ -12,7 +12,37 @@ const DEPTH_OPTS = [
   { id: "month", label: "Год · Месяц" },
   { id: "week", label: "Год · Месяц · Неделя" }
 ];
-const DEFAULT_SETTINGS = { ntfyTopic: "daniil-cal-99218" };
+const DEFAULT_SETTINGS = {
+  caldavUser: "drenevscky@yandex.ru",
+  caldavPass: "hgaqqvbhbqxposzq",
+  caldavPath: "/calendars/drenevscky%40yandex.ru/events-479014535579676/"
+};
+
+function buildIcs(rem) {
+  const dt = rem.date.replace(/-/g, "") + "T" + rem.time.replace(/:/g, "") + "00";
+  const summary = (rem.title !== "Напоминание" ? rem.title + ": " : "") + rem.body;
+  const safeSum = summary.replace(/\r?\n/g, " ");
+  const safeDesc = (rem.body || "").replace(/\r?\n/g, "\\n");
+  return [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//CleanCalendar//Obsidian//RU",
+    "BEGIN:VEVENT",
+    "UID:cc-" + rem.id + "@clean-calendar",
+    "DTSTAMP:" + dt + "Z",
+    "DTSTART;TZID=Europe/Moscow:" + dt,
+    "DTEND;TZID=Europe/Moscow:" + dt,
+    "SUMMARY:" + safeSum,
+    "DESCRIPTION:" + safeDesc,
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "DESCRIPTION:" + safeSum,
+    "TRIGGER:PT0S",
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR"
+  ].join("\r\n");
+}
 
 function toIsoDate(d) {
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -158,9 +188,18 @@ class CleanCalendarSettingTab extends PluginSettingTab {
   display() {
     const { containerEl } = this;
     containerEl.empty();
-    new Setting(containerEl).setName("Канал ntfy.sh").addText((t) => t.setValue(this.plugin.settings.ntfyTopic)
-      .onChange(async (v) => { this.plugin.settings.ntfyTopic = v.trim(); await this.plugin.saveSettings(); }));
-    new Setting(containerEl).setName("Проверка связи").addButton((b) => b.setButtonText("Тест пуша").setCta().onClick(() => this.plugin.pushNow("Clean Calendar", "Связь работает!")));
+    new Setting(containerEl).setName("Яндекс логин").addText((t) => t.setValue(this.plugin.settings.caldavUser)
+      .onChange(async (v) => { this.plugin.settings.caldavUser = v.trim(); await this.plugin.saveSettings(); }));
+    new Setting(containerEl).setName("Пароль приложения").addText((t) => t.setValue(this.plugin.settings.caldavPass)
+      .onChange(async (v) => { this.plugin.settings.caldavPass = v.trim(); await this.plugin.saveSettings(); }));
+    new Setting(containerEl).setName("Путь календаря (href)").addText((t) => t.setValue(this.plugin.settings.caldavPath)
+      .onChange(async (v) => { this.plugin.settings.caldavPath = v.trim(); await this.plugin.saveSettings(); }));
+    new Setting(containerEl).setName("Тест Яндекс CalDAV").addButton((b) => b.setButtonText("Отправить тест").setCta().onClick(async () => {
+      const d = new Date(Date.now() + 60000);
+      const rem = { id: "test-" + Date.now(), title: "Clean Calendar", body: "Проверка CalDAV!", date: toIsoDate(d), time: String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") };
+      const ok = await this.plugin.putCalDav(rem);
+      new Notice(ok ? "Событие отправлено в Яндекс!" : "Ошибка CalDAV (см. консоль)");
+    }));
   }
 }
 
@@ -181,10 +220,31 @@ class CleanCalendarPlugin extends Plugin {
   }
   async saveSettings() { await this.saveData(this.settings); }
 
-  async pushNow(title, body) {
-    const url = "https://ntfy." + "sh/" + this.settings.ntfyTopic;
+  caldavHeaders(extra) {
+    const token = btoa(unescape(encodeURIComponent(this.settings.caldavUser + ":" + this.settings.caldavPass)));
+    return Object.assign({ "Authorization": "Basic " + token }, extra || {});
+  }
+
+  caldavEventUrl(id) {
+    return "https://caldav." + "yandex.ru" + this.settings.caldavPath + "cc-" + id + ".ics";
+  }
+
+  async putCalDav(rem) {
     try {
-      await requestUrl({ url, method: "POST", contentType: "text/plain; charset=utf-8", headers: { "Title": title, "Priority": "5", "Tags": "alarm_clock,rotating_light" }, body });
+      const res = await requestUrl({
+        url: this.caldavEventUrl(rem.id),
+        method: "PUT",
+        headers: this.caldavHeaders({ "Content-Type": "text/calendar; charset=utf-8" }),
+        body: buildIcs(rem),
+        throw: false
+      });
+      return res.status >= 200 && res.status < 300;
+    } catch (e) { console.error(e); return false; }
+  }
+
+  async deleteCalDav(id) {
+    try {
+      await requestUrl({ url: this.caldavEventUrl(id), method: "DELETE", headers: this.caldavHeaders(), throw: false });
     } catch (e) { console.error(e); }
   }
 
@@ -205,13 +265,15 @@ class CleanCalendarPlugin extends Plugin {
     }
 
     if (created.length > 0) {
+      let synced = 0;
+      for (const item of created) { if (await this.putCalDav(item)) synced++; }
       try {
         if (!this.app.vault.getAbstractFileByPath(FOLDER_NAME)) await this.app.vault.createFolder(FOLDER_NAME);
         const list = await this.getReminders();
         list.push(...created);
         await this.saveRemindersNote(list);
       } catch (e) { console.error(e); }
-      new Notice("Сохранено в календарь: " + created.length);
+      new Notice("В календарь: " + synced + "/" + created.length);
       this.app.workspace.getLeavesOfType(VIEW_TYPE).forEach((l) => { if (l.view && l.view.render) l.view.render(); });
     }
   }
@@ -243,6 +305,7 @@ class CleanCalendarPlugin extends Plugin {
 
   async deleteReminder(id) {
     try {
+      await this.deleteCalDav(id);
       const list = (await this.getReminders()).filter((r) => r.id !== id);
       await this.saveRemindersNote(list);
       this.app.workspace.getLeavesOfType(VIEW_TYPE).forEach((l) => { if (l.view && l.view.render) l.view.render(); });
