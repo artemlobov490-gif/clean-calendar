@@ -272,6 +272,8 @@ class CleanCalendarView extends ItemView {
     this.registerEvent(this.app.metadataCache.on("changed", () => this.render()));
     this.registerEvent(this.app.vault.on("rename", () => this.render()));
     this.registerEvent(this.app.vault.on("delete", () => this.render()));
+    this.registerEvent(this.app.vault.on("modify", (f) => { if (f.path === REMINDERS_FILE) this.render(); }));
+    this.registerEvent(this.app.vault.on("create", (f) => { if (f.path === REMINDERS_FILE) this.render(); }));
   }
 
   getNotesByDate() {
