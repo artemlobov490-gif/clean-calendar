@@ -193,31 +193,25 @@ class CleanCalendarPlugin extends Plugin {
     const [h, m] = rem.time.split(":").map(Number);
     const baseMs = new Date(Y, M - 1, D, h, m, 0).getTime();
     const total = 1 + (rem.repeats || 0);
-    const url = "https://ntfy." + "sh/" + this.settings.ntfyTopic;
-    let ok = 0;
+    const created = [];
 
     for (let i = 0; i < total; i++) {
-      const targetMs = baseMs + i * rem.interval * 60000;
-      const waitMs = targetMs - Date.now();
-      if (waitMs < -60000) { new Notice("Выбрано прошедшее время"); continue; }
+      const target = new Date(baseMs + i * rem.interval * 60000);
+      if (target.getTime() - Date.now() < -60000) { new Notice("Выбрано прошедшее время"); continue; }
+      const dStr = toIsoDate(target);
+      const tStr = String(target.getHours()).padStart(2, "0") + ":" + String(target.getMinutes()).padStart(2, "0");
       const badge = total > 1 ? " (" + (i + 1) + "/" + total + ")" : "";
-      const text = rem.title !== "Напоминание" ? rem.title + String.fromCharCode(10) + rem.body : rem.body;
-      const headers = { "Title": "Clean Calendar" + badge, "Priority": "5", "Tags": "alarm_clock,rotating_light" };
-      if (waitMs > 15000) headers["At"] = String(Math.floor(targetMs / 1000));
-      try {
-        await requestUrl({ url, method: "POST", contentType: "text/plain; charset=utf-8", headers, body: text });
-        ok++;
-      } catch (e) { new Notice("Ошибка сервера: " + (e.message || e)); }
+      created.push({ id: rem.id + "-" + i, title: rem.title + badge, body: rem.body, date: dStr, time: tStr, repeats: 0, interval: rem.interval });
     }
 
-    if (ok > 0) {
+    if (created.length > 0) {
       try {
         if (!this.app.vault.getAbstractFileByPath(FOLDER_NAME)) await this.app.vault.createFolder(FOLDER_NAME);
         const list = await this.getReminders();
-        list.push(rem);
+        list.push(...created);
         await this.saveRemindersNote(list);
       } catch (e) { console.error(e); }
-      new Notice("Запланировано: " + ok);
+      new Notice("Сохранено в календарь: " + created.length);
       this.app.workspace.getLeavesOfType(VIEW_TYPE).forEach((l) => { if (l.view && l.view.render) l.view.render(); });
     }
   }
