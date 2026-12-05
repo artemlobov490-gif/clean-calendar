@@ -1,9 +1,9 @@
 {
   "id": "clean-calendar",
   "name": "Clean Calendar",
-  "version": "1.5.5",
+  "version": "2.2.1",
   "minAppVersion": "1.0.0",
-  "description": "Минималистичный календарь и пуш-напоминания через Яндекс CalDAV",
+  "description": "Эстетичный кроссплатформенный календарь и древо заметок по cal-date",
   "author": "Daniil",
   "isDesktopOnly": false
 }
